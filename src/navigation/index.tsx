@@ -7,6 +7,7 @@ import { useUserStore } from "../stores/userStore";
 import TabNavigator from "./TabNavigator";
 import OnboardingScreen from "../screens/onboarding/OnboardingScreen";
 import WorkoutDetailScreen from "../screens/workout/WorkoutDetailScreen";
+import StrengthWorkoutScreen from "../screens/workout/StrengthWorkoutScreen";
 import AssistantScreen from "../screens/assistant/AssistantScreen";
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -36,6 +37,15 @@ export default function Navigation() {
               options={{
                 headerShown: true,
                 headerTitle: "Workout",
+                headerBackTitle: "Back",
+              }}
+            />
+            <Stack.Screen
+              name="StrengthWorkout"
+              component={StrengthWorkoutScreen}
+              options={{
+                headerShown: true,
+                headerTitle: "Strength Training",
                 headerBackTitle: "Back",
               }}
             />

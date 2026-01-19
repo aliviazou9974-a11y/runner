@@ -5,6 +5,7 @@ export type RootStackParamList = {
   Onboarding: undefined;
   MainTabs: NavigatorScreenParams<TabParamList>;
   WorkoutDetail: { workoutId: string; date: string };
+  StrengthWorkout: { templateKey?: "lower" | "core" | "full" };
   Assistant: undefined;
 };
 
