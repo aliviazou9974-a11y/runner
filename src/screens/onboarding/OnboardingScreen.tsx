@@ -8,12 +8,25 @@ import {
   TextInput,
   ScrollView,
   Alert,
+  KeyboardAvoidingView,
+  Platform,
+  Keyboard,
+  TouchableWithoutFeedback,
 } from "react-native";
 import { useUserStore } from "../../stores/userStore";
 import { usePlanStore } from "../../stores/planStore";
 import { generateTrainingPlan } from "../../services/planGenerator";
 
-type Step = "welcome" | "marathon-date" | "target-time" | "training-days" | "complete";
+type Step = "welcome" | "race-distance" | "race-date" | "target-time" | "training-days" | "complete";
+
+type RaceDistance = "5k" | "10k" | "half" | "full";
+
+const RACE_DISTANCES: { id: RaceDistance; name: string; distanceKm: number; minTime: number; maxTime: number }[] = [
+  { id: "5k", name: "5K", distanceKm: 5, minTime: 900, maxTime: 3600 }, // 15min - 1hr
+  { id: "10k", name: "10K", distanceKm: 10, minTime: 1800, maxTime: 5400 }, // 30min - 1.5hr
+  { id: "half", name: "Half Marathon", distanceKm: 21.0975, minTime: 3600, maxTime: 14400 }, // 1hr - 4hr
+  { id: "full", name: "Marathon", distanceKm: 42.195, minTime: 7200, maxTime: 28800 }, // 2hr - 8hr
+];
 
 const DAYS_OF_WEEK = [
   { id: 0, name: "Sun" },
@@ -30,12 +43,15 @@ export default function OnboardingScreen() {
   const { savePlan } = usePlanStore();
 
   const [currentStep, setCurrentStep] = useState<Step>("welcome");
-  const [marathonDate, setMarathonDate] = useState("");
+  const [raceDistance, setRaceDistance] = useState<RaceDistance>("full");
+  const [raceDate, setRaceDate] = useState("");
   const [targetHours, setTargetHours] = useState("");
   const [targetMinutes, setTargetMinutes] = useState("");
   const [targetSeconds, setTargetSeconds] = useState("");
   const [selectedDays, setSelectedDays] = useState<number[]>([1, 2, 3, 4, 5, 6]); // Default: Mon-Sat
   const [isLoading, setIsLoading] = useState(false);
+
+  const selectedRace = RACE_DISTANCES.find(r => r.id === raceDistance)!;
 
   const getTargetTimeSeconds = () => {
     const hours = parseInt(targetHours) || 0;
@@ -60,7 +76,7 @@ export default function OnboardingScreen() {
   };
 
   const goToNextStep = () => {
-    const steps: Step[] = ["welcome", "marathon-date", "target-time", "training-days", "complete"];
+    const steps: Step[] = ["welcome", "race-distance", "race-date", "target-time", "training-days", "complete"];
     const currentIndex = steps.indexOf(currentStep);
     if (currentIndex < steps.length - 1) {
       setCurrentStep(steps[currentIndex + 1]);
@@ -68,30 +84,30 @@ export default function OnboardingScreen() {
   };
 
   const goToPreviousStep = () => {
-    const steps: Step[] = ["welcome", "marathon-date", "target-time", "training-days", "complete"];
+    const steps: Step[] = ["welcome", "race-distance", "race-date", "target-time", "training-days", "complete"];
     const currentIndex = steps.indexOf(currentStep);
     if (currentIndex > 0) {
       setCurrentStep(steps[currentIndex - 1]);
     }
   };
 
-  const validateMarathonDate = () => {
-    if (!marathonDate) {
-      Alert.alert("Error", "Please enter your marathon date");
+  const validateRaceDate = () => {
+    if (!raceDate) {
+      Alert.alert("Error", "Please enter your race date");
       return false;
     }
     const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
-    if (!dateRegex.test(marathonDate)) {
+    if (!dateRegex.test(raceDate)) {
       Alert.alert("Error", "Please enter date in YYYY-MM-DD format");
       return false;
     }
-    const date = new Date(marathonDate);
+    const date = new Date(raceDate);
     if (isNaN(date.getTime())) {
       Alert.alert("Error", "Please enter a valid date");
       return false;
     }
     if (date <= new Date()) {
-      Alert.alert("Error", "Marathon date must be in the future");
+      Alert.alert("Error", "Race date must be in the future");
       return false;
     }
     return true;
@@ -99,14 +115,12 @@ export default function OnboardingScreen() {
 
   const validateTargetTime = () => {
     const totalSeconds = getTargetTimeSeconds();
-    if (totalSeconds < 7200) {
-      // Less than 2 hours
-      Alert.alert("Error", "Target time seems too fast. Please enter a realistic marathon time.");
+    if (totalSeconds < selectedRace.minTime) {
+      Alert.alert("Error", `Target time seems too fast for a ${selectedRace.name}. Please enter a realistic time.`);
       return false;
     }
-    if (totalSeconds > 28800) {
-      // More than 8 hours
-      Alert.alert("Error", "Target time seems too slow. Please enter a realistic marathon time.");
+    if (totalSeconds > selectedRace.maxTime) {
+      Alert.alert("Error", `Target time seems too slow for a ${selectedRace.name}. Please enter a realistic time.`);
       return false;
     }
     return true;
@@ -127,7 +141,7 @@ export default function OnboardingScreen() {
 
       // Save user profile
       await saveProfile({
-        marathonDate,
+        marathonDate: raceDate,
         targetTimeSeconds,
         preferredTrainingDays: selectedDays,
         onboardingCompleted: true,
@@ -135,9 +149,9 @@ export default function OnboardingScreen() {
 
       // Generate initial training plan
       const plan = generateTrainingPlan({
-        marathonDate,
+        marathonDate: raceDate,
         targetTimeSeconds,
-        currentWeeklyDistanceKm: 20, // Default starting distance
+        currentWeeklyDistanceKm: Math.max(10, selectedRace.distanceKm * 0.5), // Start at 50% of race distance
         preferredTrainingDays: selectedDays,
       });
 
@@ -155,7 +169,7 @@ export default function OnboardingScreen() {
     <View className="flex-1 items-center justify-center p-6">
       <Text className="text-4xl font-bold text-text mb-4">Welcome to Runner</Text>
       <Text className="text-lg text-textSecondary text-center mb-2">
-        Your personalized marathon training companion
+        Your personalized running training companion
       </Text>
       <Text className="text-base text-textSecondary text-center mb-8">
         Let's set up your training plan in just a few steps.
@@ -169,92 +183,36 @@ export default function OnboardingScreen() {
     </View>
   );
 
-  const renderMarathonDateScreen = () => (
+  const renderRaceDistanceScreen = () => (
     <View className="flex-1 p-6">
       <View className="flex-1 justify-center">
-        <Text className="text-3xl font-bold text-text mb-2">When is your marathon?</Text>
+        <Text className="text-3xl font-bold text-text mb-2">What's your goal race?</Text>
         <Text className="text-base text-textSecondary mb-8">
-          Enter the date of your upcoming marathon so we can build your training plan.
+          Select the distance you're training for.
         </Text>
-        <Text className="text-sm text-textSecondary mb-2">Marathon Date (YYYY-MM-DD)</Text>
-        <TextInput
-          className="bg-surface border border-border rounded-xl px-4 py-4 text-text text-lg"
-          placeholder="2025-06-01"
-          placeholderTextColor="#888"
-          value={marathonDate}
-          onChangeText={setMarathonDate}
-          keyboardType="numbers-and-punctuation"
-          autoCapitalize="none"
-        />
-      </View>
-      <View className="flex-row justify-between mt-6">
-        <TouchableOpacity
-          onPress={goToPreviousStep}
-          className="bg-surface border border-border px-8 py-4 rounded-xl"
-        >
-          <Text className="text-text font-semibold text-lg">Back</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          onPress={() => {
-            if (validateMarathonDate()) {
-              goToNextStep();
-            }
-          }}
-          className="bg-primary px-8 py-4 rounded-xl"
-        >
-          <Text className="text-white font-semibold text-lg">Next</Text>
-        </TouchableOpacity>
-      </View>
-    </View>
-  );
-
-  const renderTargetTimeScreen = () => (
-    <View className="flex-1 p-6">
-      <View className="flex-1 justify-center">
-        <Text className="text-3xl font-bold text-text mb-2">What's your target time?</Text>
-        <Text className="text-base text-textSecondary mb-8">
-          Enter your goal marathon finish time. This helps us calculate your training paces.
-        </Text>
-        <Text className="text-sm text-textSecondary mb-2">Target Time (HH:MM:SS)</Text>
-        <View className="flex-row items-center justify-center space-x-2">
-          <View className="flex-1">
-            <TextInput
-              className="bg-surface border border-border rounded-xl px-4 py-4 text-text text-lg text-center"
-              placeholder="04"
-              placeholderTextColor="#888"
-              value={targetHours}
-              onChangeText={(text) => setTargetHours(text.replace(/[^0-9]/g, "").slice(0, 2))}
-              keyboardType="number-pad"
-              maxLength={2}
-            />
-            <Text className="text-xs text-textSecondary text-center mt-1">Hours</Text>
-          </View>
-          <Text className="text-2xl text-text font-bold">:</Text>
-          <View className="flex-1">
-            <TextInput
-              className="bg-surface border border-border rounded-xl px-4 py-4 text-text text-lg text-center"
-              placeholder="00"
-              placeholderTextColor="#888"
-              value={targetMinutes}
-              onChangeText={(text) => setTargetMinutes(text.replace(/[^0-9]/g, "").slice(0, 2))}
-              keyboardType="number-pad"
-              maxLength={2}
-            />
-            <Text className="text-xs text-textSecondary text-center mt-1">Minutes</Text>
-          </View>
-          <Text className="text-2xl text-text font-bold">:</Text>
-          <View className="flex-1">
-            <TextInput
-              className="bg-surface border border-border rounded-xl px-4 py-4 text-text text-lg text-center"
-              placeholder="00"
-              placeholderTextColor="#888"
-              value={targetSeconds}
-              onChangeText={(text) => setTargetSeconds(text.replace(/[^0-9]/g, "").slice(0, 2))}
-              keyboardType="number-pad"
-              maxLength={2}
-            />
-            <Text className="text-xs text-textSecondary text-center mt-1">Seconds</Text>
-          </View>
+        <View className="space-y-3">
+          {RACE_DISTANCES.map((race) => (
+            <TouchableOpacity
+              key={race.id}
+              onPress={() => setRaceDistance(race.id)}
+              className={`p-4 rounded-xl border-2 ${
+                raceDistance === race.id
+                  ? "bg-primary/10 border-primary"
+                  : "bg-surface border-border"
+              }`}
+            >
+              <Text
+                className={`font-semibold text-lg ${
+                  raceDistance === race.id ? "text-primary" : "text-text"
+                }`}
+              >
+                {race.name}
+              </Text>
+              <Text className="text-sm text-textSecondary">
+                {race.distanceKm} km
+              </Text>
+            </TouchableOpacity>
+          ))}
         </View>
       </View>
       <View className="flex-row justify-between mt-6">
@@ -265,17 +223,138 @@ export default function OnboardingScreen() {
           <Text className="text-text font-semibold text-lg">Back</Text>
         </TouchableOpacity>
         <TouchableOpacity
-          onPress={() => {
-            if (validateTargetTime()) {
-              goToNextStep();
-            }
-          }}
+          onPress={goToNextStep}
           className="bg-primary px-8 py-4 rounded-xl"
         >
           <Text className="text-white font-semibold text-lg">Next</Text>
         </TouchableOpacity>
       </View>
     </View>
+  );
+
+  const renderRaceDateScreen = () => (
+    <KeyboardAvoidingView
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
+      className="flex-1"
+    >
+      <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
+        <View className="flex-1 p-6">
+          <View className="flex-1 justify-center">
+            <Text className="text-3xl font-bold text-text mb-2">When is your {selectedRace.name}?</Text>
+            <Text className="text-base text-textSecondary mb-8">
+              Enter the date of your upcoming race so we can build your training plan.
+            </Text>
+            <Text className="text-sm text-textSecondary mb-2">Race Date (YYYY-MM-DD)</Text>
+            <TextInput
+              className="bg-surface border border-border rounded-xl px-4 py-4 text-text text-lg"
+              placeholder="2025-06-01"
+              placeholderTextColor="#888"
+              value={raceDate}
+              onChangeText={setRaceDate}
+              keyboardType="numbers-and-punctuation"
+              autoCapitalize="none"
+            />
+          </View>
+          <View className="flex-row justify-between mt-6 pb-4">
+            <TouchableOpacity
+              onPress={goToPreviousStep}
+              className="bg-surface border border-border px-8 py-4 rounded-xl"
+            >
+              <Text className="text-text font-semibold text-lg">Back</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => {
+                if (validateRaceDate()) {
+                  Keyboard.dismiss();
+                  goToNextStep();
+                }
+              }}
+              className="bg-primary px-8 py-4 rounded-xl"
+            >
+              <Text className="text-white font-semibold text-lg">Next</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </TouchableWithoutFeedback>
+    </KeyboardAvoidingView>
+  );
+
+  const renderTargetTimeScreen = () => (
+    <KeyboardAvoidingView
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
+      className="flex-1"
+    >
+      <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
+        <View className="flex-1 p-6">
+          <View className="flex-1 justify-center">
+            <Text className="text-3xl font-bold text-text mb-2">What's your target time?</Text>
+            <Text className="text-base text-textSecondary mb-8">
+              Enter your goal {selectedRace.name} finish time. This helps us calculate your training paces.
+            </Text>
+            <Text className="text-sm text-textSecondary mb-2">Target Time (HH:MM:SS)</Text>
+            <View className="flex-row items-center justify-center space-x-2">
+              <View className="flex-1">
+                <TextInput
+                  className="bg-surface border border-border rounded-xl px-4 py-4 text-text text-lg text-center"
+                  placeholder="00"
+                  placeholderTextColor="#888"
+                  value={targetHours}
+                  onChangeText={(text) => setTargetHours(text.replace(/[^0-9]/g, "").slice(0, 2))}
+                  keyboardType="number-pad"
+                  maxLength={2}
+                />
+                <Text className="text-xs text-textSecondary text-center mt-1">Hours</Text>
+              </View>
+              <Text className="text-2xl text-text font-bold">:</Text>
+              <View className="flex-1">
+                <TextInput
+                  className="bg-surface border border-border rounded-xl px-4 py-4 text-text text-lg text-center"
+                  placeholder="00"
+                  placeholderTextColor="#888"
+                  value={targetMinutes}
+                  onChangeText={(text) => setTargetMinutes(text.replace(/[^0-9]/g, "").slice(0, 2))}
+                  keyboardType="number-pad"
+                  maxLength={2}
+                />
+                <Text className="text-xs text-textSecondary text-center mt-1">Minutes</Text>
+              </View>
+              <Text className="text-2xl text-text font-bold">:</Text>
+              <View className="flex-1">
+                <TextInput
+                  className="bg-surface border border-border rounded-xl px-4 py-4 text-text text-lg text-center"
+                  placeholder="00"
+                  placeholderTextColor="#888"
+                  value={targetSeconds}
+                  onChangeText={(text) => setTargetSeconds(text.replace(/[^0-9]/g, "").slice(0, 2))}
+                  keyboardType="number-pad"
+                  maxLength={2}
+                />
+                <Text className="text-xs text-textSecondary text-center mt-1">Seconds</Text>
+              </View>
+            </View>
+          </View>
+          <View className="flex-row justify-between mt-6 pb-4">
+            <TouchableOpacity
+              onPress={goToPreviousStep}
+              className="bg-surface border border-border px-8 py-4 rounded-xl"
+            >
+              <Text className="text-text font-semibold text-lg">Back</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => {
+                if (validateTargetTime()) {
+                  Keyboard.dismiss();
+                  goToNextStep();
+                }
+              }}
+              className="bg-primary px-8 py-4 rounded-xl"
+            >
+              <Text className="text-white font-semibold text-lg">Next</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </TouchableWithoutFeedback>
+    </KeyboardAvoidingView>
   );
 
   const renderTrainingDaysScreen = () => (
@@ -340,8 +419,13 @@ export default function OnboardingScreen() {
         </Text>
 
         <View className="bg-surface rounded-xl p-4 mb-4">
-          <Text className="text-sm text-textSecondary mb-1">Marathon Date</Text>
-          <Text className="text-xl font-semibold text-text">{marathonDate}</Text>
+          <Text className="text-sm text-textSecondary mb-1">Race Distance</Text>
+          <Text className="text-xl font-semibold text-text">{selectedRace.name}</Text>
+        </View>
+
+        <View className="bg-surface rounded-xl p-4 mb-4">
+          <Text className="text-sm text-textSecondary mb-1">Race Date</Text>
+          <Text className="text-xl font-semibold text-text">{raceDate}</Text>
         </View>
 
         <View className="bg-surface rounded-xl p-4 mb-4">
@@ -389,8 +473,10 @@ export default function OnboardingScreen() {
     switch (currentStep) {
       case "welcome":
         return renderWelcomeScreen();
-      case "marathon-date":
-        return renderMarathonDateScreen();
+      case "race-distance":
+        return renderRaceDistanceScreen();
+      case "race-date":
+        return renderRaceDateScreen();
       case "target-time":
         return renderTargetTimeScreen();
       case "training-days":
@@ -403,7 +489,7 @@ export default function OnboardingScreen() {
   };
 
   const renderProgressIndicator = () => {
-    const steps: Step[] = ["welcome", "marathon-date", "target-time", "training-days", "complete"];
+    const steps: Step[] = ["welcome", "race-distance", "race-date", "target-time", "training-days", "complete"];
     const currentIndex = steps.indexOf(currentStep);
 
     if (currentStep === "welcome") return null;
