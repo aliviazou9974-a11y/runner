@@ -28,6 +28,7 @@ export const useUserStore = create<UserState>((set, get) => ({
           marathonDate: result.marathon_date,
           targetTimeSeconds: result.target_time_seconds,
           preferredTrainingDays: JSON.parse(result.preferred_training_days),
+          runsPerWeek: result.runs_per_week ?? 4,
           accentColor: result.accent_color,
           geminiApiKey: result.gemini_api_key,
           onboardingCompleted: result.onboarding_completed === 1,
@@ -49,6 +50,7 @@ export const useUserStore = create<UserState>((set, get) => ({
           marathon_date = ?,
           target_time_seconds = ?,
           preferred_training_days = ?,
+          runs_per_week = ?,
           accent_color = ?,
           gemini_api_key = ?,
           onboarding_completed = ?
@@ -57,6 +59,7 @@ export const useUserStore = create<UserState>((set, get) => ({
           profileData.marathonDate ?? existing.marathonDate,
           profileData.targetTimeSeconds ?? existing.targetTimeSeconds,
           JSON.stringify(profileData.preferredTrainingDays ?? existing.preferredTrainingDays),
+          profileData.runsPerWeek ?? existing.runsPerWeek,
           profileData.accentColor ?? existing.accentColor,
           profileData.geminiApiKey ?? existing.geminiApiKey ?? null,
           profileData.onboardingCompleted ?? existing.onboardingCompleted ? 1 : 0,
@@ -66,13 +69,14 @@ export const useUserStore = create<UserState>((set, get) => ({
     } else {
       const id = `user_${Date.now()}`;
       await db.runAsync(
-        `INSERT INTO user_profile (id, marathon_date, target_time_seconds, preferred_training_days, accent_color, gemini_api_key, onboarding_completed)
-        VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO user_profile (id, marathon_date, target_time_seconds, preferred_training_days, runs_per_week, accent_color, gemini_api_key, onboarding_completed)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           id,
           profileData.marathonDate!,
           profileData.targetTimeSeconds!,
           JSON.stringify(profileData.preferredTrainingDays ?? [1, 2, 3, 4, 5, 6]),
+          profileData.runsPerWeek ?? 4,
           profileData.accentColor ?? "#FF6B35",
           profileData.geminiApiKey ?? null,
           profileData.onboardingCompleted ? 1 : 0,

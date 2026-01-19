@@ -58,6 +58,15 @@ export async function initDatabase(): Promise<void> {
     CREATE INDEX IF NOT EXISTS idx_planned_workout_date ON planned_workout(date);
     CREATE INDEX IF NOT EXISTS idx_completed_workout_date ON completed_workout(date);
   `);
+
+  // Migration: Add runs_per_week column if it doesn't exist
+  try {
+    await db.runAsync(
+      `ALTER TABLE user_profile ADD COLUMN runs_per_week INTEGER NOT NULL DEFAULT 4`
+    );
+  } catch {
+    // Column already exists, ignore error
+  }
 }
 
 export function getDatabase(): SQLite.SQLiteDatabase {

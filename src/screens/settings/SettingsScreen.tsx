@@ -3,13 +3,15 @@ import React, { useState, useEffect, useCallback } from "react";
 import {
   View,
   Text,
-  SafeAreaView,
   ScrollView,
   TouchableOpacity,
   TextInput,
   Alert,
   ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { useUserStore } from "../../stores/userStore";
 import { usePlanStore } from "../../stores/planStore";
 import { generateTrainingPlan } from "../../services/planGenerator";
@@ -253,6 +255,7 @@ export default function SettingsScreen() {
         targetTimeSeconds: profile.targetTimeSeconds,
         currentWeeklyDistanceKm: 20,
         preferredTrainingDays: profile.preferredTrainingDays,
+        runsPerWeek: profile.runsPerWeek ?? 4,
       });
 
       await savePlan(plan);
@@ -289,12 +292,19 @@ export default function SettingsScreen() {
   }
 
   return (
-    <SafeAreaView className="flex-1 bg-background">
-      <ScrollView
-        className="flex-1"
-        contentContainerStyle={{ padding: 16 }}
-        showsVerticalScrollIndicator={false}
+    <SafeAreaView className="flex-1 bg-background" edges={["top", "left", "right"]}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        style={{ flex: 1 }}
       >
+        <ScrollView
+          style={{ flex: 1 }}
+          contentContainerStyle={{ padding: 16, paddingBottom: 120 }}
+          showsVerticalScrollIndicator={true}
+          keyboardShouldPersistTaps="handled"
+          bounces={true}
+          alwaysBounceVertical={true}
+        >
         {/* Header */}
         <Text className="text-2xl font-bold text-text mb-6">Settings</Text>
 
@@ -540,10 +550,8 @@ export default function SettingsScreen() {
             <Text className="text-primary font-medium">Contact</Text>
           </TouchableOpacity>
         </SectionCard>
-
-        {/* Bottom spacing */}
-        <View className="h-8" />
       </ScrollView>
-    </SafeAreaView>
+    </KeyboardAvoidingView>
+  </SafeAreaView>
   );
 }

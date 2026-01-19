@@ -3,12 +3,12 @@ import React, { useEffect, useState, useCallback } from "react";
 import {
   View,
   Text,
-  SafeAreaView,
   ScrollView,
   TouchableOpacity,
   ActivityIndicator,
   Alert,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { Ionicons } from "@expo/vector-icons";
 import { RootStackParamList } from "../../navigation/types";
@@ -23,7 +23,7 @@ type Props = NativeStackScreenProps<RootStackParamList, "WorkoutDetail">;
 
 export default function WorkoutDetailScreen({ route, navigation }: Props) {
   const { workoutId, date } = route.params;
-  const { plan, isLoading: planLoading, loadPlan, updateWorkout } = usePlanStore();
+  const { workouts, isLoading: planLoading, loadPlan, updateWorkout } = usePlanStore();
   const { completedWorkouts, loadCompletedWorkouts } = useWorkoutStore();
   const [workout, setWorkout] = useState<PlannedWorkout | null>(null);
   const [linkedCompletedWorkout, setLinkedCompletedWorkout] = useState<CompletedWorkout | null>(null);
@@ -35,17 +35,12 @@ export default function WorkoutDetailScreen({ route, navigation }: Props) {
   }, []);
 
   useEffect(() => {
-    if (plan) {
-      // Find workout across all weeks
-      for (const week of plan.weeks) {
-        const found = week.workouts.find((w) => w.id === workoutId);
-        if (found) {
-          setWorkout(found);
-          break;
-        }
-      }
+    // Find workout in the flat workouts array
+    const found = workouts.find((w) => w.id === workoutId);
+    if (found) {
+      setWorkout(found);
     }
-  }, [plan, workoutId]);
+  }, [workouts, workoutId]);
 
   useEffect(() => {
     // Find linked completed workout
@@ -114,8 +109,14 @@ export default function WorkoutDetailScreen({ route, navigation }: Props) {
   const hasStatus = isCompleted || isSkipped;
 
   return (
-    <SafeAreaView className="flex-1 bg-background">
-      <ScrollView className="flex-1" showsVerticalScrollIndicator={false}>
+    <SafeAreaView className="flex-1 bg-background" edges={["top", "left", "right"]}>
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={{ paddingBottom: 100 }}
+        showsVerticalScrollIndicator={false}
+        bounces={true}
+        alwaysBounceVertical={true}
+      >
         <WorkoutHeader workout={workout} onBack={handleBack} />
 
         {/* Completion Status Banner */}

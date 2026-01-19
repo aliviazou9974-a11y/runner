@@ -1,6 +1,7 @@
 // src/screens/home/HomeScreen.tsx
 import React, { useState, useEffect, useMemo, useCallback } from "react";
-import { View, Text, SafeAreaView, ScrollView, RefreshControl } from "react-native";
+import { View, Text, ScrollView, RefreshControl } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { useNavigation, CompositeNavigationProp } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { BottomTabNavigationProp } from "@react-navigation/bottom-tabs";
@@ -33,12 +34,14 @@ export default function HomeScreen() {
   // Get the dates for the current week
   const weekDates = useMemo(() => getWeekDates(currentWeekStart), [currentWeekStart]);
 
-  // Build a map of workouts by date for quick lookup
+  // Build a map of workouts by date for quick lookup (supports multiple per day)
   const workoutsByDate = useMemo(() => {
-    const map = new Map<string, PlannedWorkout>();
+    const map = new Map<string, PlannedWorkout[]>();
 
     workouts.forEach((workout) => {
-      map.set(workout.date, workout);
+      const existing = map.get(workout.date) || [];
+      existing.push(workout);
+      map.set(workout.date, existing);
     });
 
     return map;
@@ -51,7 +54,7 @@ export default function HomeScreen() {
       return {
         date,
         dateStr,
-        workout: workoutsByDate.get(dateStr),
+        workouts: workoutsByDate.get(dateStr) || [],
         isToday: isTodayDate(dateStr),
       };
     });
@@ -67,13 +70,11 @@ export default function HomeScreen() {
   }, []);
 
   const handleWorkoutPress = useCallback(
-    (workout: PlannedWorkout | undefined, dateStr: string) => {
-      if (workout) {
-        navigation.navigate("WorkoutDetail", {
-          workoutId: workout.id,
-          date: dateStr,
-        });
-      }
+    (workout: PlannedWorkout, dateStr: string) => {
+      navigation.navigate("WorkoutDetail", {
+        workoutId: workout.id,
+        date: dateStr,
+      });
     },
     [navigation]
   );
@@ -87,20 +88,20 @@ export default function HomeScreen() {
 
   // Calculate weekly summary
   const weekSummary = useMemo(() => {
-    const workoutsThisWeek = weekWorkouts
-      .filter((w) => w.workout && w.workout.type !== "rest")
-      .map((w) => w.workout!);
+    const allWorkoutsThisWeek = weekWorkouts
+      .flatMap((w) => w.workouts)
+      .filter((w) => w.type !== "rest");
 
-    const totalDistance = workoutsThisWeek.reduce(
+    const totalDistance = allWorkoutsThisWeek.reduce(
       (sum, w) => sum + (w.totalDistanceKm || 0),
       0
     );
-    const totalDuration = workoutsThisWeek.reduce(
+    const totalDuration = allWorkoutsThisWeek.reduce(
       (sum, w) => sum + (w.totalDurationMinutes || 0),
       0
     );
-    const workoutCount = workoutsThisWeek.length;
-    const completedCount = workoutsThisWeek.filter(
+    const workoutCount = allWorkoutsThisWeek.length;
+    const completedCount = allWorkoutsThisWeek.filter(
       (w) => w.status === "completed"
     ).length;
 
@@ -115,7 +116,7 @@ export default function HomeScreen() {
   const isLoading = isPlanLoading || isWorkoutsLoading;
 
   return (
-    <SafeAreaView className="flex-1 bg-background">
+    <SafeAreaView className="flex-1 bg-background" edges={["top", "left", "right"]}>
       {/* Header */}
       <View className="px-4 pt-4 pb-2">
         <Text className="text-2xl font-bold text-text">Weekly Plan</Text>
@@ -151,27 +152,30 @@ export default function HomeScreen() {
       </View>
 
       {/* Day Cards */}
-      <ScrollView
-        style={{ flex: 1 }}
-        contentContainerStyle={{ paddingHorizontal: 16, paddingVertical: 16, paddingBottom: 100 }}
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />
-        }
-        showsVerticalScrollIndicator={false}
-      >
+      <View style={{ flex: 1 }}>
+        <ScrollView
+          style={{ flex: 1 }}
+          contentContainerStyle={{ paddingHorizontal: 16, paddingVertical: 16, paddingBottom: 100 }}
+          refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />
+          }
+          showsVerticalScrollIndicator={false}
+          bounces={true}
+          alwaysBounceVertical={true}
+        >
         {isLoading ? (
           <View className="items-center justify-center py-8">
             <Text className="text-textSecondary">Loading...</Text>
           </View>
         ) : (
           <>
-            {weekWorkouts.map(({ date, dateStr, workout, isToday }) => (
+            {weekWorkouts.map(({ date, dateStr, workouts: dayWorkouts, isToday }) => (
               <DayCard
                 key={dateStr}
                 date={date}
-                workout={workout}
+                workouts={dayWorkouts}
                 isToday={isToday}
-                onPress={() => handleWorkoutPress(workout, dateStr)}
+                onWorkoutPress={(workout) => handleWorkoutPress(workout, dateStr)}
               />
             ))}
 
@@ -187,7 +191,8 @@ export default function HomeScreen() {
             )}
           </>
         )}
-      </ScrollView>
+        </ScrollView>
+      </View>
     </SafeAreaView>
   );
 }

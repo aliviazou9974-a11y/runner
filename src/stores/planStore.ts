@@ -1,7 +1,9 @@
 // src/stores/planStore.ts
 import { create } from "zustand";
-import { TrainingPlan, PlannedWorkout, PaceZones } from "../types";
+import { TrainingPlan, PlannedWorkout, PaceZones, TrainingPhase } from "../types";
 import { getDatabase } from "../services/database";
+import { generateTrainingPlan } from "../services/planGenerator";
+import { useUserStore } from "./userStore";
 
 interface PlanState {
   plan: TrainingPlan | null;
@@ -11,6 +13,9 @@ interface PlanState {
   savePlan: (plan: TrainingPlan) => Promise<void>;
   updateWorkout: (workout: PlannedWorkout) => Promise<void>;
   moveWorkout: (workoutId: string, newDate: string) => Promise<void>;
+  advanceWeek: () => Promise<void>;
+  skipToNextPhase: () => Promise<{ success: boolean; message: string }>;
+  getCurrentPhase: () => TrainingPhase | null;
 }
 
 export const usePlanStore = create<PlanState>((set, get) => ({
@@ -144,5 +149,102 @@ export const usePlanStore = create<PlanState>((set, get) => ({
       [newDate, workoutId]
     );
     await get().loadPlan();
+  },
+
+  advanceWeek: async () => {
+    const { plan } = get();
+    if (!plan) return;
+
+    const newWeek = Math.min(plan.currentWeek + 1, plan.weeks.length || 20);
+    const db = getDatabase();
+    await db.runAsync(
+      "UPDATE training_plan SET current_week = ?, last_adjusted_at = ? WHERE id = ?",
+      [newWeek, new Date().toISOString(), plan.id]
+    );
+    await get().loadPlan();
+  },
+
+  getCurrentPhase: () => {
+    const { plan } = get();
+    if (!plan || !plan.weeks || plan.weeks.length === 0) return null;
+
+    const currentWeekPlan = plan.weeks.find((w) => w.weekNumber === plan.currentWeek);
+    return currentWeekPlan?.phase || "base";
+  },
+
+  skipToNextPhase: async () => {
+    const { plan, savePlan } = get();
+    if (!plan) {
+      return { success: false, message: "No training plan found" };
+    }
+
+    // Get user profile for regenerating the plan
+    const profile = useUserStore.getState().profile;
+    if (!profile) {
+      return { success: false, message: "No user profile found" };
+    }
+
+    // Define phase order
+    const phaseOrder: TrainingPhase[] = ["base", "build", "peak", "taper"];
+
+    // Get current phase
+    const currentWeek = plan.currentWeek || 1;
+    const totalWeeks = plan.weeks?.length || 20;
+
+    // Calculate phases (same logic as planGenerator)
+    const taper = 2;
+    const peak = Math.floor(totalWeeks * 0.2);
+    const build = Math.floor(totalWeeks * 0.35);
+    const base = totalWeeks - taper - peak - build;
+
+    const phaseWeeks = {
+      base: { start: 1, end: base },
+      build: { start: base + 1, end: base + build },
+      peak: { start: base + build + 1, end: base + build + peak },
+      taper: { start: base + build + peak + 1, end: totalWeeks },
+    };
+
+    // Find current phase
+    let currentPhase: TrainingPhase = "base";
+    if (currentWeek <= phaseWeeks.base.end) currentPhase = "base";
+    else if (currentWeek <= phaseWeeks.build.end) currentPhase = "build";
+    else if (currentWeek <= phaseWeeks.peak.end) currentPhase = "peak";
+    else currentPhase = "taper";
+
+    // Find next phase
+    const currentPhaseIndex = phaseOrder.indexOf(currentPhase);
+    if (currentPhaseIndex === phaseOrder.length - 1) {
+      return { success: false, message: "Already in the final phase (Taper)" };
+    }
+
+    const nextPhase = phaseOrder[currentPhaseIndex + 1];
+    const nextPhaseStartWeek = phaseWeeks[nextPhase].start;
+
+    // Regenerate the plan with the new current week
+    const newPlan = generateTrainingPlan({
+      marathonDate: profile.marathonDate,
+      targetTimeSeconds: profile.targetTimeSeconds,
+      currentWeeklyDistanceKm: 20,
+      preferredTrainingDays: profile.preferredTrainingDays,
+      runsPerWeek: profile.runsPerWeek ?? 4,
+    });
+
+    // Set the current week to the next phase start
+    newPlan.currentWeek = nextPhaseStartWeek;
+
+    // Save the regenerated plan
+    await savePlan(newPlan);
+
+    const phaseNames: Record<TrainingPhase, string> = {
+      base: "Base Building",
+      build: "Build",
+      peak: "Peak",
+      taper: "Taper",
+    };
+
+    return {
+      success: true,
+      message: `Advanced to ${phaseNames[nextPhase]} phase (Week ${nextPhaseStartWeek}). Plan regenerated with phase-appropriate workouts.`,
+    };
   },
 }));

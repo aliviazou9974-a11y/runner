@@ -89,6 +89,7 @@ export interface UserProfile {
   marathonDate: string;
   targetTimeSeconds: number;
   preferredTrainingDays: number[]; // 0-6, Sunday = 0
+  runsPerWeek: number; // 3-6, how many running days per week
   accentColor: string;
   geminiApiKey?: string;
   onboardingCompleted: boolean;

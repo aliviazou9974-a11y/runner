@@ -1,6 +1,8 @@
 // src/screens/dashboard/DashboardScreen.tsx
-import React, { useMemo } from "react";
-import { View, Text, ScrollView, SafeAreaView } from "react-native";
+import React, { useMemo, useState } from "react";
+import { View, Text, ScrollView, TouchableOpacity, Alert } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { Ionicons } from "@expo/vector-icons";
 import { useUserStore } from "../../stores/userStore";
 import { usePlanStore } from "../../stores/planStore";
 import { useWorkoutStore } from "../../stores/workoutStore";
@@ -16,8 +18,9 @@ import ActivityList from "../../components/dashboard/ActivityList";
 
 export default function DashboardScreen() {
   const { profile } = useUserStore();
-  const { plan } = usePlanStore();
+  const { plan, skipToNextPhase } = usePlanStore();
   const { completedWorkouts, getWorkoutsInRange } = useWorkoutStore();
+  const [isSkipping, setIsSkipping] = useState(false);
 
   // Calculate days until marathon
   const daysUntilMarathon = useMemo(() => {
@@ -111,6 +114,36 @@ export default function DashboardScreen() {
     });
   }, [profile?.marathonDate]);
 
+  // Handler for skipping to next phase
+  const handleSkipPhase = () => {
+    Alert.alert(
+      "Skip to Next Phase",
+      "Are you sure you want to advance to the next training phase? This is recommended only if you feel ready for more intense workouts.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Skip Phase",
+          style: "destructive",
+          onPress: async () => {
+            setIsSkipping(true);
+            try {
+              const result = await skipToNextPhase();
+              if (result.success) {
+                Alert.alert("Phase Advanced", result.message);
+              } else {
+                Alert.alert("Cannot Skip", result.message);
+              }
+            } catch (error) {
+              Alert.alert("Error", "Failed to skip phase. Please try again.");
+            } finally {
+              setIsSkipping(false);
+            }
+          },
+        },
+      ]
+    );
+  };
+
   // If no profile yet, show empty state
   if (!profile) {
     return (
@@ -126,10 +159,12 @@ export default function DashboardScreen() {
   }
 
   return (
-    <SafeAreaView className="flex-1 bg-background">
+    <SafeAreaView className="flex-1 bg-background" edges={["top", "left", "right"]}>
       <ScrollView
-        className="flex-1"
-        contentContainerStyle={{ padding: 16 }}
+        style={{ flex: 1 }}
+        bounces={true}
+        alwaysBounceVertical={true}
+        contentContainerStyle={{ padding: 16, paddingBottom: 100 }}
         showsVerticalScrollIndicator={false}
       >
         {/* Header */}
@@ -189,6 +224,20 @@ export default function DashboardScreen() {
             totalWeeks={trainingPhaseData.totalWeeks}
           />
         </View>
+
+        {/* Skip Phase Button */}
+        {trainingPhaseData.currentPhase !== "taper" && (
+          <TouchableOpacity
+            onPress={handleSkipPhase}
+            disabled={isSkipping}
+            className="mb-4 bg-surface border border-border rounded-xl p-4 flex-row items-center justify-center"
+          >
+            <Ionicons name="play-skip-forward" size={20} color="#8B5CF6" />
+            <Text className="text-primary font-semibold ml-2">
+              {isSkipping ? "Skipping..." : "Skip to Next Phase"}
+            </Text>
+          </TouchableOpacity>
+        )}
 
         {/* Recent Activity */}
         <View className="mb-4">

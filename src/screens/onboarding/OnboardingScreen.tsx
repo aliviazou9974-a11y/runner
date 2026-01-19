@@ -17,7 +17,7 @@ import { useUserStore } from "../../stores/userStore";
 import { usePlanStore } from "../../stores/planStore";
 import { generateTrainingPlan } from "../../services/planGenerator";
 
-type Step = "welcome" | "race-distance" | "race-date" | "target-time" | "training-days" | "complete";
+type Step = "welcome" | "race-distance" | "race-date" | "target-time" | "training-days" | "runs-per-week" | "complete";
 
 type RaceDistance = "5k" | "10k" | "half" | "full";
 
@@ -49,6 +49,7 @@ export default function OnboardingScreen() {
   const [targetMinutes, setTargetMinutes] = useState("");
   const [targetSeconds, setTargetSeconds] = useState("");
   const [selectedDays, setSelectedDays] = useState<number[]>([1, 2, 3, 4, 5, 6]); // Default: Mon-Sat
+  const [runsPerWeek, setRunsPerWeek] = useState(4);
   const [isLoading, setIsLoading] = useState(false);
 
   const selectedRace = RACE_DISTANCES.find(r => r.id === raceDistance)!;
@@ -76,7 +77,7 @@ export default function OnboardingScreen() {
   };
 
   const goToNextStep = () => {
-    const steps: Step[] = ["welcome", "race-distance", "race-date", "target-time", "training-days", "complete"];
+    const steps: Step[] = ["welcome", "race-distance", "race-date", "target-time", "training-days", "runs-per-week", "complete"];
     const currentIndex = steps.indexOf(currentStep);
     if (currentIndex < steps.length - 1) {
       setCurrentStep(steps[currentIndex + 1]);
@@ -84,7 +85,7 @@ export default function OnboardingScreen() {
   };
 
   const goToPreviousStep = () => {
-    const steps: Step[] = ["welcome", "race-distance", "race-date", "target-time", "training-days", "complete"];
+    const steps: Step[] = ["welcome", "race-distance", "race-date", "target-time", "training-days", "runs-per-week", "complete"];
     const currentIndex = steps.indexOf(currentStep);
     if (currentIndex > 0) {
       setCurrentStep(steps[currentIndex - 1]);
@@ -144,6 +145,7 @@ export default function OnboardingScreen() {
         marathonDate: raceDate,
         targetTimeSeconds,
         preferredTrainingDays: selectedDays,
+        runsPerWeek,
         onboardingCompleted: true,
       });
 
@@ -153,6 +155,7 @@ export default function OnboardingScreen() {
         targetTimeSeconds,
         currentWeeklyDistanceKm: Math.max(10, selectedRace.distanceKm * 0.5), // Start at 50% of race distance
         preferredTrainingDays: selectedDays,
+        runsPerWeek,
       });
 
       // Save the generated plan
@@ -410,6 +413,58 @@ export default function OnboardingScreen() {
     </View>
   );
 
+  const renderRunsPerWeekScreen = () => (
+    <View className="flex-1 p-6">
+      <View className="flex-1 justify-center">
+        <Text className="text-3xl font-bold text-text mb-2">How many runs per week?</Text>
+        <Text className="text-base text-textSecondary mb-8">
+          Choose how many running sessions you want each week. Strength training is scheduled separately.
+        </Text>
+        <View className="space-y-3">
+          {[3, 4, 5, 6].map((count) => (
+            <TouchableOpacity
+              key={count}
+              onPress={() => setRunsPerWeek(count)}
+              className={`p-4 rounded-xl border-2 ${
+                runsPerWeek === count
+                  ? "bg-primary/10 border-primary"
+                  : "bg-surface border-border"
+              }`}
+            >
+              <Text
+                className={`font-semibold text-lg ${
+                  runsPerWeek === count ? "text-primary" : "text-text"
+                }`}
+              >
+                {count} runs per week
+              </Text>
+              <Text className="text-sm text-textSecondary">
+                {count === 3 && "Beginner friendly - good for starting out"}
+                {count === 4 && "Balanced - recommended for most runners"}
+                {count === 5 && "Intermediate - for experienced runners"}
+                {count === 6 && "Advanced - high volume training"}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      </View>
+      <View className="flex-row justify-between mt-6">
+        <TouchableOpacity
+          onPress={goToPreviousStep}
+          className="bg-surface border border-border px-8 py-4 rounded-xl"
+        >
+          <Text className="text-text font-semibold text-lg">Back</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={goToNextStep}
+          className="bg-primary px-8 py-4 rounded-xl"
+        >
+          <Text className="text-white font-semibold text-lg">Next</Text>
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+
   const renderCompleteScreen = () => (
     <ScrollView className="flex-1" contentContainerClassName="p-6">
       <View className="flex-1 justify-center py-8">
@@ -440,6 +495,11 @@ export default function OnboardingScreen() {
               .map((d) => d.name)
               .join(", ")}
           </Text>
+        </View>
+
+        <View className="bg-surface rounded-xl p-4 mb-4">
+          <Text className="text-sm text-textSecondary mb-1">Runs Per Week</Text>
+          <Text className="text-xl font-semibold text-text">{runsPerWeek} running sessions</Text>
         </View>
 
         <Text className="text-sm text-textSecondary text-center mt-4 mb-6">
@@ -481,6 +541,8 @@ export default function OnboardingScreen() {
         return renderTargetTimeScreen();
       case "training-days":
         return renderTrainingDaysScreen();
+      case "runs-per-week":
+        return renderRunsPerWeekScreen();
       case "complete":
         return renderCompleteScreen();
       default:
@@ -489,7 +551,7 @@ export default function OnboardingScreen() {
   };
 
   const renderProgressIndicator = () => {
-    const steps: Step[] = ["welcome", "race-distance", "race-date", "target-time", "training-days", "complete"];
+    const steps: Step[] = ["welcome", "race-distance", "race-date", "target-time", "training-days", "runs-per-week", "complete"];
     const currentIndex = steps.indexOf(currentStep);
 
     if (currentStep === "welcome") return null;

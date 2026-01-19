@@ -7,9 +7,9 @@ import { PlannedWorkout, WorkoutType, WorkoutStatus } from "../../types";
 
 interface DayCardProps {
   date: Date;
-  workout?: PlannedWorkout;
+  workouts: PlannedWorkout[];
   isToday: boolean;
-  onPress: () => void;
+  onWorkoutPress: (workout: PlannedWorkout) => void;
 }
 
 const WORKOUT_TYPE_COLORS: Record<WorkoutType, { bg: string; text: string; border: string }> = {
@@ -45,27 +45,97 @@ function formatDuration(minutes: number): string {
   return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
 }
 
-export default function DayCard({ date, workout, isToday, onPress }: DayCardProps) {
-  const dayName = format(date, "EEE");
-  const dayNumber = format(date, "d");
-
-  const typeColors = workout
-    ? WORKOUT_TYPE_COLORS[workout.type]
-    : { bg: "bg-gray-50", text: "text-gray-400", border: "border-gray-100" };
-
-  const statusIcon = workout ? STATUS_ICONS[workout.status] : null;
+function WorkoutItem({
+  workout,
+  onPress,
+  isLast
+}: {
+  workout: PlannedWorkout;
+  onPress: () => void;
+  isLast: boolean;
+}) {
+  const typeColors = WORKOUT_TYPE_COLORS[workout.type];
+  const statusIcon = STATUS_ICONS[workout.status];
 
   return (
     <TouchableOpacity
       onPress={onPress}
-      disabled={!workout}
+      className={`px-3 py-2 ${!isLast ? "border-b border-gray-100" : ""}`}
+      activeOpacity={0.7}
+    >
+      <View className="flex-row items-center justify-between mb-1">
+        <Text className="text-base font-semibold text-text flex-1" numberOfLines={1}>
+          {workout.title}
+        </Text>
+        {statusIcon && (
+          <Ionicons
+            name={statusIcon.name}
+            size={18}
+            color={statusIcon.color}
+          />
+        )}
+      </View>
+
+      <View className="flex-row items-center">
+        <View className={`px-2 py-0.5 rounded-full ${typeColors.bg} mr-2`}>
+          <Text className={`text-xs font-medium capitalize ${typeColors.text}`}>
+            {workout.type}
+          </Text>
+        </View>
+
+        {workout.type !== "rest" && (
+          <View className="flex-row items-center">
+            {workout.totalDistanceKm > 0 && (
+              <View className="flex-row items-center mr-3">
+                <Ionicons name="navigate-outline" size={14} color="#6B7280" />
+                <Text className="text-sm text-textSecondary ml-1">
+                  {formatDistance(workout.totalDistanceKm)}
+                </Text>
+              </View>
+            )}
+            {workout.totalDurationMinutes > 0 && (
+              <View className="flex-row items-center">
+                <Ionicons name="time-outline" size={14} color="#6B7280" />
+                <Text className="text-sm text-textSecondary ml-1">
+                  {formatDuration(workout.totalDurationMinutes)}
+                </Text>
+              </View>
+            )}
+          </View>
+        )}
+      </View>
+    </TouchableOpacity>
+  );
+}
+
+export default function DayCard({ date, workouts, isToday, onWorkoutPress }: DayCardProps) {
+  const dayName = format(date, "EEE");
+  const dayNumber = format(date, "d");
+
+  // Filter out rest days if there are other workouts
+  const displayWorkouts = workouts.filter(w =>
+    w.type !== "rest" || workouts.length === 1
+  );
+
+  // Get primary workout for header color (prefer running over strength)
+  const primaryWorkout = displayWorkouts.find(w =>
+    ["easy", "long", "tempo", "interval"].includes(w.type)
+  ) || displayWorkouts[0];
+
+  const typeColors = primaryWorkout
+    ? WORKOUT_TYPE_COLORS[primaryWorkout.type]
+    : { bg: "bg-gray-50", text: "text-gray-400", border: "border-gray-100" };
+
+  const hasWorkouts = displayWorkouts.length > 0;
+
+  return (
+    <View
       className={`
         mb-2 rounded-xl border-2 overflow-hidden
         ${typeColors.border}
         ${isToday ? "border-primary" : ""}
-        ${!workout ? "opacity-60" : ""}
+        ${!hasWorkouts ? "opacity-60" : ""}
       `}
-      activeOpacity={workout ? 0.7 : 1}
     >
       {/* Day header */}
       <View
@@ -91,6 +161,13 @@ export default function DayCard({ date, workout, isToday, onPress }: DayCardProp
           >
             {dayNumber}
           </Text>
+          {displayWorkouts.length > 1 && (
+            <View className={`ml-2 px-2 py-0.5 rounded-full ${isToday ? "bg-white/20" : "bg-black/10"}`}>
+              <Text className={`text-xs font-medium ${isToday ? "text-white" : typeColors.text}`}>
+                {displayWorkouts.length} workouts
+              </Text>
+            </View>
+          )}
         </View>
 
         {isToday && (
@@ -101,57 +178,22 @@ export default function DayCard({ date, workout, isToday, onPress }: DayCardProp
       </View>
 
       {/* Workout content */}
-      <View className="px-3 py-3 bg-surface">
-        {workout ? (
-          <>
-            <View className="flex-row items-center justify-between mb-1">
-              <Text className="text-base font-semibold text-text flex-1" numberOfLines={1}>
-                {workout.title}
-              </Text>
-              {statusIcon && (
-                <Ionicons
-                  name={statusIcon.name}
-                  size={18}
-                  color={statusIcon.color}
-                />
-              )}
-            </View>
-
-            <View className="flex-row items-center mt-1">
-              <View className={`px-2 py-0.5 rounded-full ${typeColors.bg} mr-2`}>
-                <Text className={`text-xs font-medium capitalize ${typeColors.text}`}>
-                  {workout.type}
-                </Text>
-              </View>
-
-              {workout.type !== "rest" && (
-                <View className="flex-row items-center">
-                  {workout.totalDistanceKm > 0 && (
-                    <View className="flex-row items-center mr-3">
-                      <Ionicons name="navigate-outline" size={14} color="#6B7280" />
-                      <Text className="text-sm text-textSecondary ml-1">
-                        {formatDistance(workout.totalDistanceKm)}
-                      </Text>
-                    </View>
-                  )}
-                  {workout.totalDurationMinutes > 0 && (
-                    <View className="flex-row items-center">
-                      <Ionicons name="time-outline" size={14} color="#6B7280" />
-                      <Text className="text-sm text-textSecondary ml-1">
-                        {formatDuration(workout.totalDurationMinutes)}
-                      </Text>
-                    </View>
-                  )}
-                </View>
-              )}
-            </View>
-          </>
+      <View className="bg-surface">
+        {hasWorkouts ? (
+          displayWorkouts.map((workout, index) => (
+            <WorkoutItem
+              key={workout.id}
+              workout={workout}
+              onPress={() => onWorkoutPress(workout)}
+              isLast={index === displayWorkouts.length - 1}
+            />
+          ))
         ) : (
-          <View className="py-2">
+          <View className="py-3">
             <Text className="text-sm text-gray-400 text-center">No workout</Text>
           </View>
         )}
       </View>
-    </TouchableOpacity>
+    </View>
   );
 }
