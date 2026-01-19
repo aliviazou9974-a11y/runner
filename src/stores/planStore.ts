@@ -5,6 +5,7 @@ import { getDatabase } from "../services/database";
 
 interface PlanState {
   plan: TrainingPlan | null;
+  workouts: PlannedWorkout[];
   isLoading: boolean;
   loadPlan: () => Promise<void>;
   savePlan: (plan: TrainingPlan) => Promise<void>;
@@ -14,6 +15,7 @@ interface PlanState {
 
 export const usePlanStore = create<PlanState>((set, get) => ({
   plan: null,
+  workouts: [],
   isLoading: true,
 
   loadPlan: async () => {
@@ -23,7 +25,7 @@ export const usePlanStore = create<PlanState>((set, get) => ({
     );
 
     if (!planRow) {
-      set({ plan: null, isLoading: false });
+      set({ plan: null, workouts: [], isLoading: false });
       return;
     }
 
@@ -54,8 +56,9 @@ export const usePlanStore = create<PlanState>((set, get) => ({
         currentWeek: planRow.current_week,
         createdAt: planRow.created_at,
         lastAdjustedAt: planRow.last_adjusted_at,
-        weeks: [], // Will be computed from workouts
+        weeks: [],
       },
+      workouts,
       isLoading: false,
     });
   },

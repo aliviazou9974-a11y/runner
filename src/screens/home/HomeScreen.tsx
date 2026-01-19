@@ -22,7 +22,7 @@ type HomeScreenNavigationProp = CompositeNavigationProp<
 
 export default function HomeScreen() {
   const navigation = useNavigation<HomeScreenNavigationProp>();
-  const { plan, isLoading: isPlanLoading, loadPlan } = usePlanStore();
+  const { plan, workouts, isLoading: isPlanLoading, loadPlan } = usePlanStore();
   const { completedWorkouts, isLoading: isWorkoutsLoading, loadCompletedWorkouts } = useWorkoutStore();
 
   const [currentWeekStart, setCurrentWeekStart] = useState(() =>
@@ -37,16 +37,12 @@ export default function HomeScreen() {
   const workoutsByDate = useMemo(() => {
     const map = new Map<string, PlannedWorkout>();
 
-    if (plan?.weeks) {
-      plan.weeks.forEach((week) => {
-        week.workouts.forEach((workout) => {
-          map.set(workout.date, workout);
-        });
-      });
-    }
+    workouts.forEach((workout) => {
+      map.set(workout.date, workout);
+    });
 
     return map;
-  }, [plan]);
+  }, [workouts]);
 
   // Get workouts for the current week
   const weekWorkouts = useMemo(() => {
@@ -179,13 +175,13 @@ export default function HomeScreen() {
               />
             ))}
 
-            {!plan && (
+            {!plan && workouts.length === 0 && (
               <View className="items-center justify-center py-8 mt-4 bg-surface rounded-xl border border-gray-100">
                 <Text className="text-lg font-semibold text-text mb-2">
                   No Training Plan
                 </Text>
                 <Text className="text-textSecondary text-center px-4">
-                  Complete the onboarding to generate your personalized marathon training plan.
+                  Complete the onboarding to generate your personalized training plan.
                 </Text>
               </View>
             )}
