@@ -6,14 +6,20 @@ import { getDatabase } from "../services/database";
 interface WorkoutState {
   completedWorkouts: CompletedWorkout[];
   isLoading: boolean;
+  isSyncingHealthKit: boolean;
+  lastHealthKitSync: string | null;
   loadCompletedWorkouts: () => Promise<void>;
   addCompletedWorkout: (workout: CompletedWorkout) => Promise<void>;
   getWorkoutsInRange: (startDate: string, endDate: string) => CompletedWorkout[];
+  syncHealthKitWorkouts: (workouts: CompletedWorkout[]) => Promise<number>;
+  setHealthKitSyncing: (syncing: boolean) => void;
 }
 
 export const useWorkoutStore = create<WorkoutState>((set, get) => ({
   completedWorkouts: [],
   isLoading: true,
+  isSyncingHealthKit: false,
+  lastHealthKitSync: null,
 
   loadCompletedWorkouts: async () => {
     const db = getDatabase();
@@ -62,5 +68,40 @@ export const useWorkoutStore = create<WorkoutState>((set, get) => ({
     return get().completedWorkouts.filter(
       (w) => w.date >= startDate && w.date <= endDate
     );
+  },
+
+  /**
+   * Sync workouts from HealthKit into the local database
+   * Filters out duplicates based on workout ID
+   * @param workouts - Array of completed workouts from HealthKit
+   * @returns Number of new workouts added
+   */
+  syncHealthKitWorkouts: async (workouts: CompletedWorkout[]) => {
+    const { completedWorkouts, addCompletedWorkout } = get();
+    const existingIds = new Set(completedWorkouts.map((w) => w.id));
+
+    // Filter out workouts that already exist
+    const newWorkouts = workouts.filter((w) => !existingIds.has(w.id));
+
+    // Add each new workout to the database
+    for (const workout of newWorkouts) {
+      await addCompletedWorkout(workout);
+    }
+
+    // Update last sync timestamp
+    set({ lastHealthKitSync: new Date().toISOString() });
+
+    console.log(
+      `[WorkoutStore] HealthKit sync complete: ${newWorkouts.length} new workouts added`
+    );
+
+    return newWorkouts.length;
+  },
+
+  /**
+   * Update HealthKit syncing state
+   */
+  setHealthKitSyncing: (syncing: boolean) => {
+    set({ isSyncingHealthKit: syncing });
   },
 }));
