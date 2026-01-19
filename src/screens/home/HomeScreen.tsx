@@ -152,8 +152,8 @@ export default function HomeScreen() {
 
       {/* Day Cards */}
       <ScrollView
-        className="flex-1"
-        contentContainerClassName="px-4 py-4"
+        style={{ flex: 1 }}
+        contentContainerStyle={{ paddingHorizontal: 16, paddingVertical: 16, paddingBottom: 100 }}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />
         }
