@@ -105,7 +105,13 @@ export const usePlanStore = create<PlanState>((set, get) => ({
       }
     }
 
-    set({ plan });
+    // Extract all workouts from weeks for the store
+    const allWorkouts: PlannedWorkout[] = [];
+    for (const week of plan.weeks) {
+      allWorkouts.push(...week.workouts);
+    }
+
+    set({ plan, workouts: allWorkouts });
   },
 
   updateWorkout: async (workout: PlannedWorkout) => {
